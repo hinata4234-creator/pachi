@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>回転率マネージャー</title>
+    
+    <!-- PWA Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="回転率計算">
+    <meta name="theme-color" content="#0f172a">
+    
+    <!-- iOS Icon (Fallback) -->
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/255/255442.png">
+    
+    <!-- PWA Manifest (Inline Data URI) -->
+    <link rel="manifest" href="data:application/manifest+json;base64,ewogICJuYW1lIjogInBhY2hpbmtvX3JvdGF0aW9uX21hbmFnZXIiLAogICJzaG9ydF9uYW1lIjogIuWbloi7oui9ieeOnzIsCiAgInN0YXJ0X3VybCI6ICIuIiwKICAiZGlzcGxheSI6ICJzdGFuZGFsb25lIiwKICAiYmFja2dyb3VuZF9jb2xvciI6ICIjMGYxNzJhIiwKICAidGhlbWVfY29sb3IiOiAiIzBmMTcyYSIsCiAgImljb25zIjogWwogICAgewogICAgICAic3JjIjogImh0dHBzOi8vY2RuLWljb25zLXBuZy5mbGF0aWNvbi5jb20vNTEyLzI1NS8yNTU0NDIucG5nIiwKICAgICAgInNpemVzIjogIjUxMng1MTIiLAogICAgICAidHlwZSI6ICJpbWFnZS9wbmciCiAgICB9CiAgXQp9">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --safe-top: env(safe-area-inset-top);
+            --safe-bottom: env(safe-area-inset-bottom);
+        }
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            overflow: hidden;
+            padding-top: var(--safe-top);
+            /* 防止: 引っ張って更新 */
+            overscroll-behavior-y: none;
+        }
+        .glass-card {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1rem;
+        }
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        .input-field {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            border-radius: 0.75rem;
+            transition: all 0.2s;
+            appearance: none;
+        }
+        .input-field:focus {
+            border-color: #3b82f6;
+            outline: none;
+            background: rgba(15, 23, 42, 0.9);
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 0.6rem 0.25rem;
+            font-size: 0.85rem;
+            font-weight: bold;
+            border-radius: 0.6rem;
+            transition: all 0.2s;
+            color: #64748b;
+        }
+        .tab-active-main { background-color: #334155; color: white; }
+        .tab-active-cash { background-color: #2563eb; color: white; }
+        .tab-active-ball { background-color: #10b981; color: white; }
+        
+        .btn-set-inline {
+            font-size: 0.75rem;
+            font-weight: bold;
+            padding: 0 0.6rem;
+            border-radius: 0.5rem;
+            height: 2.2rem;
+            transition: all 0.2s;
+            white-space: nowrap;
+            min-width: 4rem;
+        }
+        .btn-mode-reset {
+            background: rgba(239, 68, 68, 0.1);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+        .btn-mode-set-green { background: #10b981; color: white; }
+        .btn-mode-set-blue { background: #3b82f6; color: white; }
+        
+        .label-mini {
+            font-size: 0.75rem;
+            font-weight: 800;
+            color: #94a3b8;
+            letter-spacing: 0.05em;
+        }
+        .value-mini {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-weight: 700;
+            color: #e2e8f0;
+        }
+
+        .app-container {
+            height: calc(100vh - var(--safe-top));
+            display: flex;
+            flex-direction: column;
+            max-width: 400px;
+        }
+        .main-content {
+            flex: 1;
+            overflow-y: auto;
+            padding-bottom: calc(20px + var(--safe-bottom));
+            -webkit-overflow-scrolling: touch;
+        }
+        .main-content::-webkit-scrollbar { display: none; }
+        
+        .locked-card {
+            border-left: 4px solid #f59e0b !important;
+            background: rgba(45, 34, 13, 0.5);
+        }
+    </style>
+</head>
+<body class="p-4">
+    <div class="mx-auto app-container">
+        <!-- ページ切り替えタブ -->
+        <nav class="flex p-1 bg-slate-900/60 rounded-xl mb-4 gap-1">
+            <button id="navMain" onclick="showPage('main')" class="tab-btn tab-active-main">入力</button>
+            <button id="navHistory" onclick="showPage('history')" class="tab-btn">遊技ログ</button>
+        </nav>
+
+        <!-- メイン入力ページ -->
+        <div id="pageMain" class="main-content">
+            <!-- 分析結果 -->
+            <div class="glass-card p-5 mb-4 relative overflow-hidden shadow-2xl border-t-2 border-t-blue-500/50">
+                <button id="resetStatsBtn" class="absolute top-3 left-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 p-2 rounded-lg transition-all active:scale-90">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                </button>
+
+                <button id="archiveBtn" class="absolute top-3 right-3 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 p-2 rounded-lg transition-all active:scale-90">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+                    </svg>
+                </button>
+
+                <div class="text-center">
+                    <p class="text-[10px] font-black text-blue-400 uppercase tracking-widest mb-1">現在の回転率</p>
+                    <div class="flex items-baseline justify-center gap-1 mb-3">
+                        <span id="accumulatedRate" class="text-6xl font-black italic tracking-tighter text-white leading-none">0.00</span>
+                        <span class="text-base font-black text-slate-400 italic">/1k</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 border-t border-white/10 pt-4">
+                        <div class="text-center">
+                            <p class="label-mini mb-1">累計打ち込み</p>
+                            <p class="text-lg value-mini"><span id="totalInDisplay">0</span><span class="text-[10px] ml-0.5 opacity-60 font-bold">発</span></p>
+                        </div>
+                        <div class="text-center border-l border-white/10">
+                            <p class="label-mini mb-1">累計回転数</p>
+                            <p class="text-lg value-mini"><span id="totalGamesDisplay">0</span><span class="text-[10px] ml-0.5 opacity-60 font-bold">回</span></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 入力エリア -->
+            <div class="space-y-3">
+                <div class="glass-card p-4">
+                    <div class="flex p-1 bg-slate-900/60 rounded-xl mb-3 gap-1">
+                        <button id="cashTabBtn" onclick="setInvestMode('cash')" class="tab-btn tab-active-cash">現金</button>
+                        <button id="ballTabBtn" onclick="setInvestMode('ball')" class="tab-btn">持ち玉</button>
+                    </div>
+
+                    <div id="cashInvestArea">
+                        <label class="label-mini block mb-1.5 ml-1 uppercase">投資金額 (円)</label>
+                        <input type="number" id="cashInput" inputmode="numeric" placeholder="0" class="w-full input-field py-3.5 px-4 text-3xl font-bold">
+                    </div>
+
+                    <div id="ballInvestArea" class="hidden space-y-2">
+                        <div class="flex justify-between items-center px-1 mb-1">
+                            <label class="label-mini uppercase">現在の持ち玉 (発)</label>
+                            <span class="text-[10px] font-bold bg-white/5 px-2 py-0.5 rounded text-emerald-400">基準: <span id="displayPrevBall" class="value-mini">0</span></span>
+                        </div>
+                        <div class="relative flex items-center">
+                            <input type="number" id="currentBallInput" inputmode="numeric" placeholder="0" class="w-full input-field py-3.5 pl-4 pr-20 text-3xl font-bold">
+                            <div class="absolute right-1.5">
+                                <button id="setPrevBallBtn" class="btn-set-inline btn-mode-reset">リセット</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-card p-4">
+                    <div class="flex justify-between items-center px-1 mb-1.5">
+                        <label class="label-mini uppercase">回転数 (回)</label>
+                        <span class="text-[10px] font-bold bg-white/5 px-2 py-0.5 rounded text-blue-400">基準: <span id="displayPrevRotation" class="value-mini">0</span></span>
+                    </div>
+                    <div class="relative flex items-center">
+                        <input type="number" id="currentRotationInput" inputmode="numeric" placeholder="0" class="w-full input-field py-3.5 pl-4 pr-20 text-3xl font-bold">
+                        <div class="absolute right-1.5">
+                            <button id="setPrevRotationBtn" class="btn-set-inline btn-mode-reset">リセット</button>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="recordBtn" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-black py-4.5 rounded-2xl shadow-lg active:scale-[0.97] transition-all text-xl tracking-[0.2em] mt-1 border-b-4 border-blue-800">
+                    蓄積する
+                </button>
+            </div>
+        </div>
+
+        <!-- 履歴ページ -->
+        <div id="pageHistory" class="main-content hidden">
+            <div class="flex justify-between items-center mb-4 px-2">
+                <h2 class="text-sm font-black text-slate-400 uppercase tracking-widest">保存済みのログ</h2>
+                <button id="clearHistoryBtn" class="text-[10px] font-bold text-red-500/60 uppercase">全て削除 (未保護のみ)</button>
+            </div>
+            <div id="historyList" class="space-y-3"></div>
+        </div>
+    </div>
+
+    <!-- 保存用モーダル -->
+    <div id="saveModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-6">
+        <div class="glass-card w-full max-w-sm p-6 border-blue-500/30">
+            <h3 class="text-xl font-black mb-4 text-blue-400">ログ保存</h3>
+            <div class="space-y-4">
+                <div>
+                    <label class="label-mini block mb-1 uppercase">メモ</label>
+                    <input type="text" id="saveMemo" placeholder="店舗名など" class="w-full input-field p-3 text-lg">
+                </div>
+                <div>
+                    <label class="label-mini block mb-1 uppercase text-emerald-400">最終獲得玉数</label>
+                    <input type="number" id="saveResultBalls" inputmode="numeric" placeholder="0" class="w-full input-field p-3 text-2xl font-bold text-emerald-400">
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="closeModal()" class="flex-1 py-3 font-bold text-slate-400 bg-white/5 rounded-xl">中止</button>
+                    <button id="confirmSaveBtn" class="flex-1 py-3 font-bold text-white bg-blue-600 rounded-xl">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Service Worker Logic (Improved) -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                const swCode = `
+                    const CACHE_NAME = 'rotation-mgr-v2';
+                    const ASSETS = [
+                        '${window.location.pathname}',
+                        'https://cdn.tailwindcss.com'
+                    ];
+                    self.addEventListener('install', (e) => {
+                        e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
+                    });
+                    self.addEventListener('fetch', (e) => {
+                        e.respondWith(caches.match(e.request).then((res) => res || fetch(e.request)));
+                    });
+                `;
+                const blob = new Blob([swCode], {type: 'text/javascript'});
+                const swUrl = URL.createObjectURL(blob);
+                navigator.serviceWorker.register(swUrl).catch(err => console.log('SW Error', err));
+            });
+        }
+
+        // --- App Logic ---
+        let state = JSON.parse(localStorage.getItem('rotation_manager_mini_v3')) || {
+            totalIn: 0, totalGames: 0, lastBallCount: 0, lastRotationCount: 0,
+            currentMode: 'cash', logs: [], lastResetTimestamp: null 
+        };
+
+        // Element Selectors
+        const cashInput = document.getElementById('cashInput');
+        const displayPrevBall = document.getElementById('displayPrevBall');
+        const setPrevBallBtn = document.getElementById('setPrevBallBtn');
+        const currentBallInput = document.getElementById('currentBallInput');
+        const displayPrevRotation = document.getElementById('displayPrevRotation');
+        const setPrevRotationBtn = document.getElementById('setPrevRotationBtn');
+        const currentRotationInput = document.getElementById('currentRotationInput');
+        const accumulatedRateDisplay = document.getElementById('accumulatedRate');
+        const totalInDisplay = document.getElementById('totalInDisplay');
+        const totalGamesDisplay = document.getElementById('totalGamesDisplay');
+        const recordBtn = document.getElementById('recordBtn');
+        const archiveBtn = document.getElementById('archiveBtn');
+        const resetStatsBtn = document.getElementById('resetStatsBtn');
+        const cashTabBtn = document.getElementById('cashTabBtn');
+        const ballTabBtn = document.getElementById('ballTabBtn');
+        const cashArea = document.getElementById('cashInvestArea');
+        const ballArea = document.getElementById('ballInvestArea');
+        const pageMain = document.getElementById('pageMain');
+        const pageHistory = document.getElementById('pageHistory');
+        const historyList = document.getElementById('historyList');
+        const saveModal = document.getElementById('saveModal');
+        const saveMemo = document.getElementById('saveMemo');
+        const saveResultBalls = document.getElementById('saveResultBalls');
+
+        // Functions
+        function checkDailyReset() {
+            const now = new Date();
+            let today5am = new Date();
+            today5am.setHours(5, 0, 0, 0);
+            if (now < today5am) today5am.setDate(today5am.getDate() - 1);
+            const lastReset = state.lastResetTimestamp ? new Date(state.lastResetTimestamp) : null;
+            if (!lastReset || lastReset < today5am) {
+                state.logs = state.logs.filter(log => log.isLocked);
+                state.totalIn = 0; state.totalGames = 0;
+                state.lastResetTimestamp = now.getTime();
+                saveState();
+            }
+        }
+
+        function saveState() {
+            localStorage.setItem('rotation_manager_mini_v3', JSON.stringify(state));
+        }
+
+        function showPage(page) {
+            const navMain = document.getElementById('navMain');
+            const navHistory = document.getElementById('navHistory');
+            if (page === 'main') {
+                pageMain.classList.remove('hidden');
+                pageHistory.classList.add('hidden');
+                navMain.classList.add('tab-active-main');
+                navHistory.classList.remove('tab-active-main');
+            } else {
+                pageMain.classList.add('hidden');
+                pageHistory.classList.remove('hidden');
+                navMain.classList.remove('tab-active-main');
+                navHistory.classList.add('tab-active-main');
+                renderLogs();
+            }
+        }
+
+        function setInvestMode(mode) {
+            state.currentMode = mode;
+            if (mode === 'cash') {
+                cashTabBtn.className = "tab-btn tab-active-cash";
+                ballTabBtn.className = "tab-btn";
+                cashArea.classList.remove('hidden');
+                ballArea.classList.add('hidden');
+            } else {
+                ballTabBtn.className = "tab-btn tab-active-ball";
+                cashTabBtn.className = "tab-btn";
+                ballArea.classList.remove('hidden');
+                cashArea.classList.add('hidden');
+            }
+            saveState();
+        }
+
+        function refreshDisplay() {
+            const rate = state.totalIn <= 0 ? 0 : (state.totalGames / (state.totalIn / 250));
+            accumulatedRateDisplay.innerText = rate.toFixed(2);
+            totalInDisplay.innerText = Math.floor(state.totalIn).toLocaleString();
+            totalGamesDisplay.innerText = state.totalGames.toLocaleString();
+            displayPrevBall.innerText = state.lastBallCount.toLocaleString();
+            displayPrevRotation.innerText = state.lastRotationCount.toLocaleString();
+        }
+
+        function updateBtn(input, btn, cls) {
+            if (input.value === "") {
+                btn.innerText = "リセット"; btn.className = "btn-set-inline btn-mode-reset";
+            } else {
+                btn.innerText = "セット"; btn.className = "btn-set-inline " + cls;
+            }
+        }
+
+        currentBallInput.addEventListener('input', () => updateBtn(currentBallInput, setPrevBallBtn, 'btn-mode-set-green'));
+        currentRotationInput.addEventListener('input', () => updateBtn(currentRotationInput, setPrevRotationBtn, 'btn-mode-set-blue'));
+
+        setPrevBallBtn.onclick = () => {
+            state.lastBallCount = currentBallInput.value === "" ? 0 : parseFloat(currentBallInput.value);
+            currentBallInput.value = ""; updateBtn(currentBallInput, setPrevBallBtn, 'btn-mode-set-green');
+            saveState(); refreshDisplay();
+        };
+
+        setPrevRotationBtn.onclick = () => {
+            state.lastRotationCount = currentRotationInput.value === "" ? 0 : parseFloat(currentRotationInput.value);
+            currentRotationInput.value = ""; updateBtn(currentRotationInput, setPrevRotationBtn, 'btn-mode-set-blue');
+            saveState(); refreshDisplay();
+        };
+
+        recordBtn.onclick = () => {
+            let addIn = 0; let addG = 0;
+            if (state.currentMode === 'cash') {
+                const val = parseFloat(cashInput.value) || 0;
+                if (val > 0) addIn = (val / 1000) * 250;
+            } else if (currentBallInput.value !== "") {
+                addIn = Math.max(0, state.lastBallCount - parseFloat(currentBallInput.value));
+                state.lastBallCount = parseFloat(currentBallInput.value);
+            }
+            if (currentRotationInput.value !== "") {
+                addG = Math.max(0, parseFloat(currentRotationInput.value) - state.lastRotationCount);
+                state.lastRotationCount = parseFloat(currentRotationInput.value);
+            }
+            state.totalIn += addIn; state.totalGames += addG;
+            cashInput.value = ""; currentBallInput.value = ""; currentRotationInput.value = "";
+            updateBtn(currentBallInput, setPrevBallBtn, 'btn-mode-set-green');
+            updateBtn(currentRotationInput, setPrevRotationBtn, 'btn-mode-set-blue');
+            saveState(); refreshDisplay();
+        };
+
+        archiveBtn.onclick = () => {
+            if (state.totalIn <= 0) return;
+            saveModal.classList.remove('hidden');
+        };
+
+        function closeModal() { saveModal.classList.add('hidden'); }
+
+        document.getElementById('confirmSaveBtn').onclick = () => {
+            const now = new Date();
+            const log = {
+                id: Date.now(),
+                date: `${now.getMonth()+1}/${now.getDate()} ${now.getHours()}:${now.getMinutes().toString().padStart(2,'0')}`,
+                memo: saveMemo.value || "無題",
+                rate: (state.totalGames / (state.totalIn / 250)).toFixed(2),
+                totalIn: Math.floor(state.totalIn),
+                totalGames: state.totalGames,
+                diffBalls: (parseFloat(saveResultBalls.value) || 0) - Math.floor(state.totalIn),
+                isLocked: false
+            };
+            state.logs.unshift(log);
+            state.totalIn = 0; state.totalGames = 0;
+            saveState(); closeModal(); refreshDisplay(); showPage('history');
+        };
+
+        function toggleLock(id) {
+            const log = state.logs.find(l => l.id === id);
+            if (log) log.isLocked = !log.isLocked;
+            saveState(); renderLogs();
+        }
+
+        function renderLogs() {
+            historyList.innerHTML = '';
+            if (state.logs.length === 0) {
+                historyList.innerHTML = '<div class="text-center py-10 text-slate-500 text-sm">ログがありません</div>';
+                return;
+            }
+            state.logs.forEach(log => {
+                const div = document.createElement('div');
+                div.className = `glass-card p-4 border-l-4 ${log.isLocked ? 'locked-card' : 'border-blue-500'} flex justify-between items-center`;
+                div.innerHTML = `
+                    <div class="flex-1">
+                        <div class="text-[10px] text-slate-500 font-bold uppercase">${log.date} | ${log.memo}</div>
+                        <div class="text-xs font-bold ${log.diffBalls >= 0 ? 'text-emerald-400' : 'text-red-400'}">
+                            ${log.diffBalls > 0 ? '+' : ''}${log.diffBalls.toLocaleString()}発
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-2xl font-black italic tracking-tighter">${log.rate}</span>
+                        <button onclick="toggleLock(${log.id})" class="text-lg active:scale-90 transition-transform">${log.isLocked ? '🔒' : '🔓'}</button>
+                    </div>`;
+                historyList.appendChild(div);
+            });
+        }
+
+        document.getElementById('clearHistoryBtn').onclick = () => {
+            if (confirm('保護されていないログをすべて削除しますか？')) {
+                state.logs = state.logs.filter(l => l.isLocked);
+                saveState(); renderLogs();
+            }
+        };
+
+        resetStatsBtn.onclick = () => { if(confirm('現在の数値をすべてリセットしますか？')) { state.totalIn=0; state.totalGames=0; state.lastBallCount=0; state.lastRotationCount=0; saveState(); refreshDisplay(); }};
+
+        // Init
+        checkDailyReset();
+        setInvestMode(state.currentMode);
+        refreshDisplay();
+    </script>
+</body>
+</html>
+
